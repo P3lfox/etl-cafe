@@ -55,7 +55,7 @@ everything comes from the same origin for the browser, so no API had to change.
 | File | Purpose |
 |------|---------|
 | `vite.config.js` | `/api` → `API_TARGET` proxy (for `dev` and `preview`) |
-| `src/api.js` | `fetchSummary(range)`: calls `GET /api/summary` and translates errors |
+| `src/api.js` | `pedirResumen(range)`: calls `GET /api/summary` and translates errors |
 | `src/lib/metrics.js` | Pure logic: month-over-month growth, share, ranking and formatting |
 | `src/lib/metrics.test.js` | 9 tests with Vitest |
 | `src/components/charts.jsx` | The charts (Recharts): monthly trend, growth and ranked bars |

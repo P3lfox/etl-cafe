@@ -21,7 +21,7 @@ y la API la sirve como JSON. Para *cómo ejecutarlo*, ver [README.es.md](README.
 ### La idea general
 
 ```
-main()  →  lee el CSV  →  clean(raw)  →  guarda CSV limpio + reporte
+main()  →  lee el CSV  →  limpiar(raw)  →  guarda CSV limpio + reporte
                               │
                               ├─ 1. normalizar textos y centinelas
                               ├─ 2. eliminar duplicados
@@ -33,7 +33,7 @@ main()  →  lee el CSV  →  clean(raw)  →  guarda CSV limpio + reporte
                               └─ 8. tipos finales y orden
 ```
 
-**Decisión de diseño clave:** `clean()` no lee ni escribe archivos. Recibe un DataFrame y
+**Decisión de diseño clave:** `limpiar()` no lee ni escribe archivos. Recibe un DataFrame y
 devuelve otro DataFrame más el reporte. Por eso se puede testear con tablas pequeñas
 armadas a mano, sin tocar el disco. Todo lo que es entrada y salida de archivos vive en
 `main()`. Es el mismo principio que separa la lógica de negocio del handler HTTP en Express.
@@ -56,7 +56,7 @@ Primero se lee todo en crudo, y después se decide.
 ```python
 SENTINELS = {"", "ERROR", "UNKNOWN"}
 
-def normalize_text(df):
+def normalizar_texto(df):
     df = df.apply(lambda s: s.str.strip())
     return df.mask(df.isna() | df.apply(lambda s: s.str.upper().isin(SENTINELS)))
 ```
@@ -116,7 +116,7 @@ que esas filas se descartan (460).
 Primero se arma el **menú**, deducido de los propios datos:
 
 ```python
-def build_menu(df):
+def armar_menu(df):
     known = df.dropna(subset=["item", "price_per_unit"])
     item_to_price = known.groupby("item")["price_per_unit"].agg(lambda s: s.mode().iloc[0])
     items_per_price = item_to_price.reset_index().groupby("price_per_unit")["item"]
@@ -209,13 +209,13 @@ decimal) y `sort_values` ordena por fecha. `main()` guarda dos archivos:
 el resultado. Por ejemplo, el del precio ambiguo:
 
 ```python
-def test_ambiguous_price_cannot_rebuild_item_and_row_is_dropped():
+def test_un_precio_ambiguo_no_reconstruye_el_producto_y_descarta_la_fila():
     df, report = run(["TXN_9", "", "1", "3.0", "3.0", "Cash", "Takeaway", "2023-02-01"])
     assert "TXN_9" not in df["transaction_id"].values
     assert report["dropped_unrecoverable"] == 1
 ```
 
-Esa es la ventaja de que `clean()` sea una función pura: cada regla de la limpieza tiene un
+Esa es la ventaja de que `limpiar()` sea una función pura: cada regla de la limpieza tiene un
 test que la demuestra.
 
 ---
@@ -225,7 +225,7 @@ test que la demuestra.
 ### La idea general
 
 ```
-main()  →  lee el CSV limpio  →  connect()  →  load(df, conn)  →  imprime filas
+main()  →  lee el CSV limpio  →  conectar()  →  cargar(df, conn)  →  imprime filas
                                                    │
                                      una sola TRANSACCIÓN:
                                                    ├─ 1. crear tablas (schema.sql)
@@ -237,7 +237,7 @@ main()  →  lee el CSV limpio  →  connect()  →  load(df, conn)  →  imprim
 ### Paso 1: crear las tablas
 
 ```python
-def apply_schema(cursor):
+def aplicar_esquema(cursor):
     lines = SCHEMA_FILE.read_text(encoding="utf-8").splitlines()
     script = "\n".join(ln for ln in lines if not ln.strip().startswith("--"))
     for statement in script.split(";"):
@@ -258,7 +258,7 @@ La tabla `sales` no guarda `"Cash"`, sino el **id** de Cash. Por eso primero se 
 nombres y se averigua qué id le tocó a cada uno:
 
 ```python
-def upsert_lookup(cursor, table, id_column, names):
+def guardar_referencia(cursor, table, id_column, names):
     cursor.executemany(f"INSERT IGNORE INTO {table} (name) VALUES (%s)", [(n,) for n in sorted(names)])
     cursor.execute(f"SELECT name, {id_column} FROM {table}")
     return dict(cursor.fetchall())
@@ -279,7 +279,7 @@ Para `items` es parecido, pero con `ON DUPLICATE KEY UPDATE`: si el producto ya 
 ### Paso 3: las ventas
 
 ```python
-def build_sales_rows(df, item_ids, payment_ids, location_ids):
+def armar_filas_ventas(df, item_ids, payment_ids, location_ids):
     return [
         (
             str(r.transaction_id),
@@ -316,10 +316,10 @@ la carga es **idempotente**: ejecutarla diez veces deja siempre 9.064 filas.
 ### Paso 4: la transacción
 
 ```python
-def load(df, conn):
+def cargar(df, conn):
     try:
         with conn.cursor() as cursor:
-            apply_schema(cursor)
+            aplicar_esquema(cursor)
             ...
             cursor.executemany(...)
             cursor.execute("SELECT COUNT(*) FROM sales")
@@ -381,7 +381,7 @@ además los que se ven en `/docs` y `/openapi.json`.
 ### Los filtros: armar el `WHERE` sin inyección
 
 ```python
-def where(self):
+def armar_where(self):
     conditions = {
         "s.transaction_date >= %s": self.date_from,
         "s.transaction_date <= %s": self.date_to,
@@ -410,24 +410,24 @@ class SalesRepository:
     def __init__(self, conn):
         self.conn = conn
 
-    def list_sales(self, filters, limit, offset):
-        where, params = filters.where()
+    def listar_ventas(self, filters, limit, offset):
+        where, params = filters.armar_where()
         sql = f"{SALES_QUERY}{where} ORDER BY ... LIMIT %s OFFSET %s"
-        return self._fetch(sql, (*params, limit, offset))
+        return self._consultar(sql, (*params, limit, offset))
 ```
 
 `SALES_QUERY` es el `SELECT` con los `JOIN` que vuelven a traducir los ids a nombres: el
 camino inverso al de la carga.
 
-`summary()` ejecuta una consulta de totales y después **una por cada agrupación** (producto,
+`resumen()` ejecuta una consulta de totales y después **una por cada agrupación** (producto,
 medio de pago, ubicación y mes), todas con el mismo `WHERE`. El `%%Y-%%m` del mes se debe a
 que PyMySQL usa `%` para los parámetros, así que un `%` literal se escribe doble.
 
 ### Las dependencias: el "middleware" de FastAPI
 
 ```python
-def get_repository():
-    conn = db.connect(cursorclass=DictCursor)
+def obtener_repositorio():
+    conn = db.conectar(cursorclass=DictCursor)
     try:
         yield SalesRepository(conn)
     finally:
@@ -443,25 +443,25 @@ Una función con `yield` funciona en **dos tiempos**:
 Es parecido a un middleware de Express con `next()`, pero declarativo. La ruta lo pide así:
 
 ```python
-Repository = Annotated[SalesRepository, Depends(get_repository)]
+Repository = Annotated[SalesRepository, Depends(obtener_repositorio)]
 
-def list_sales(repo: Repository, ...):
+def listar_ventas(repo: Repository, ...):
 ```
 
-`Depends(get_repository)` le indica a FastAPI que, antes de llamar a la ruta, ejecute
-`get_repository` y le pase lo que devuelva. Esa es la clave de los tests:
-`app.dependency_overrides[get_repository] = lambda: FakeRepository()` **reemplaza la
+`Depends(obtener_repositorio)` le indica a FastAPI que, antes de llamar a la ruta, ejecute
+`obtener_repositorio` y le pase lo que devuelva. Esa es la clave de los tests:
+`app.dependency_overrides[obtener_repositorio] = lambda: FakeRepository()` **reemplaza la
 dependencia por una falsa**, y la ruta no se entera.
 
-`sale_filters` también es una dependencia: agrupa los 5 filtros en un `SaleFilters` y
+`filtros_venta` también es una dependencia: agrupa los 5 filtros en un `SaleFilters` y
 verifica que `date_from <= date_to`; si no se cumple, responde `422`.
 
 ### Las rutas
 
 ```python
 @app.get("/sales/{transaction_id}")
-def get_sale(transaction_id: str, repo: Repository) -> Sale:
-    sale = repo.get_sale(transaction_id)
+def obtener_venta(transaction_id: str, repo: Repository) -> Sale:
+    sale = repo.obtener_venta(transaction_id)
     if sale is None:
         raise HTTPException(status_code=404, detail=f"Sale {transaction_id} not found")
     return sale
@@ -482,7 +482,7 @@ cumple, FastAPI responde `422` sin ejecutar la ruta.
 
 ```python
 @app.exception_handler(pymysql.MySQLError)
-def database_error(request, exc):
+def error_base_datos(request, exc):
     return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
 ```
 
@@ -495,12 +495,12 @@ usuario o el nombre de la base) a quien llama a la API.
 `GET /sales?item=Tea&limit=2`:
 
 1. **FastAPI valida** los parámetros: `limit=2` es un entero entre 1 y 10.000.
-2. **`sale_filters`** arma `SaleFilters(item="Tea")`; no hay fechas para verificar.
-3. **`get_repository`** abre la conexión y hace `yield` del repositorio.
-4. **La ruta** llama a `repo.list_sales(filters, 2, 0)`.
+2. **`filtros_venta`** arma `SaleFilters(item="Tea")`; no hay fechas para verificar.
+3. **`obtener_repositorio`** abre la conexión y hace `yield` del repositorio.
+4. **La ruta** llama a `repo.listar_ventas(filters, 2, 0)`.
 5. **El repositorio** ejecuta `SELECT ... WHERE i.name = %s ORDER BY ... LIMIT %s OFFSET %s` con `("Tea", 2, 0)`.
 6. **Pydantic** valida las 2 filas contra `Sale` y las convierte en JSON.
-7. **Se responde `200`**, y `get_repository` retoma desde el `yield` y cierra la conexión.
+7. **Se responde `200`**, y `obtener_repositorio` retoma desde el `yield` y cierra la conexión.
 
 Node y Go hacen **exactamente** los mismos pasos; lo que FastAPI resuelve con tipos y
 dependencias, allá está escrito a mano (la validación en `app.js` / `handlers.go`, y la
@@ -514,6 +514,6 @@ Puntos del código que funcionan pero se podrían escribir mejor:
 
 | Dónde | Qué | Mejora |
 |-------|-----|--------|
-| `limpieza.py`, `clean()` | `df.astype(object).where(df.notna(), None)` es poco legible | Convertir columna por columna directamente desde los tipos `string` de pandas |
-| `api.py`, `summary()` | Reutiliza los `JOIN` cortando el texto de `SALES_QUERY` con `split("FROM")`, lo cual es frágil | Definir el `SELECT` y el `FROM ... JOIN` como dos constantes separadas, como en `go/repository.go` |
-| `api.py`, `summary()` | Hace 5 consultas por pedido | Aceptable para 9.064 filas; con más datos convendría combinar las agrupaciones en una sola consulta con `UNION ALL` o usar tablas pre-agregadas |
+| `limpieza.py`, `limpiar()` | `df.astype(object).where(df.notna(), None)` es poco legible | Convertir columna por columna directamente desde los tipos `string` de pandas |
+| `api.py`, `resumen()` | Reutiliza los `JOIN` cortando el texto de `SALES_QUERY` con `split("FROM")`, lo cual es frágil | Definir el `SELECT` y el `FROM ... JOIN` como dos constantes separadas, como en `go/repository.go` |
+| `api.py`, `resumen()` | Hace 5 consultas por pedido | Aceptable para 9.064 filas; con más datos convendría combinar las agrupaciones en una sola consulta con `UNION ALL` o usar tablas pre-agregadas |

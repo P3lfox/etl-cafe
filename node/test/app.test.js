@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, test } from "node:test";
 
-import { createApp } from "../src/app.js";
+import { crearApp } from "../src/app.js";
 import { DatabaseError } from "../src/repository.js";
 
 const SALE = {
@@ -20,26 +20,26 @@ class FakeRepository {
   constructor() {
     this.calls = [];
   }
-  async listSales(filters, limit, offset) {
-    this.calls.push(["listSales", filters, limit, offset]);
+  async listarVentas(filters, limit, offset) {
+    this.calls.push(["listarVentas", filters, limit, offset]);
     return [SALE];
   }
-  async getSale(id) {
+  async obtenerVenta(id) {
     return id === "TXN_1" ? SALE : null;
   }
-  async summary(dateFrom, dateTo) {
-    this.calls.push(["summary", dateFrom, dateTo]);
+  async resumen(dateFrom, dateTo) {
+    this.calls.push(["resumen", dateFrom, dateTo]);
     return SUMMARY;
   }
 }
 
-describe("cafe sales API (Node)", () => {
+describe("API de ventas (Node)", () => {
   const repo = new FakeRepository();
   let server;
   let base;
 
   before(async () => {
-    server = createApp(repo).listen(0);
+    server = crearApp(repo).listen(0);
     await new Promise((resolve) => server.once("listening", resolve));
     base = `http://127.0.0.1:${server.address().port}`;
   });
@@ -48,7 +48,7 @@ describe("cafe sales API (Node)", () => {
     repo.calls = [];
   });
 
-  test("list sales returns rows and forwards filters", async () => {
+  test("listar ventas devuelve filas y pasa los filtros", async () => {
     const res = await fetch(`${base}/sales?date_from=2023-01-01&item=Coffee&limit=50&offset=10`);
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), [SALE]);
@@ -58,46 +58,46 @@ describe("cafe sales API (Node)", () => {
     assert.deepEqual([limit, offset], [50, 10]);
   });
 
-  test("defaults are limit 100 and offset 0", async () => {
+  test("por defecto limit es 100 y offset es 0", async () => {
     await fetch(`${base}/sales`);
     assert.deepEqual(repo.calls[0].slice(2), [100, 0]);
   });
 
   for (const query of ["limit=0", "limit=10001", "limit=abc", "offset=-1", "date_from=ayer", "date_to=2023-02-30"]) {
-    test(`invalid query ${query} returns 422`, async () => {
+    test(`parámetro inválido ${query} devuelve 422`, async () => {
       const res = await fetch(`${base}/sales?${query}`);
       assert.equal(res.status, 422);
       assert.deepEqual(repo.calls, []);
     });
   }
 
-  test("date_from after date_to returns 422", async () => {
+  test("rango de fechas invertido devuelve 422", async () => {
     const res = await fetch(`${base}/sales?date_from=2023-12-01&date_to=2023-01-01`);
     assert.equal(res.status, 422);
     assert.deepEqual(await res.json(), { detail: "date_from must be on or before date_to" });
   });
 
-  test("get sale found", async () => {
+  test("venta encontrada", async () => {
     const res = await fetch(`${base}/sales/TXN_1`);
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), SALE);
   });
 
-  test("get sale missing returns 404", async () => {
+  test("venta inexistente devuelve 404", async () => {
     const res = await fetch(`${base}/sales/TXN_999`);
     assert.equal(res.status, 404);
     assert.deepEqual(await res.json(), { detail: "Sale TXN_999 not found" });
   });
 
-  test("summary forwards date range", async () => {
+  test("el resumen pasa el rango de fechas", async () => {
     const res = await fetch(`${base}/summary?date_to=2023-06-30`);
     assert.equal(res.status, 200);
-    assert.deepEqual(repo.calls, [["summary", null, "2023-06-30"]]);
+    assert.deepEqual(repo.calls, [["resumen", null, "2023-06-30"]]);
   });
 
-  test("database error returns 503", async () => {
-    const broken = createApp({
-      listSales: async () => {
+  test("un error de base devuelve 503", async () => {
+    const broken = crearApp({
+      listarVentas: async () => {
         throw new DatabaseError(new Error("connect ECONNREFUSED"));
       },
     }).listen(0);

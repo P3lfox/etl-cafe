@@ -27,7 +27,7 @@ que funcionan desde cualquier directorio.
 
 | Archivo | Propósito |
 |---------|-----------|
-| `limpieza.py` | Paso 1: limpieza (`clean()` es una función pura y `main()` lee y escribe los archivos) |
+| `limpieza.py` | Paso 1: limpieza (`limpiar()` es una función pura y `main()` lee y escribe los archivos) |
 | `carga.py` | Paso 2: carga del CSV limpio en MariaDB |
 | `db.py` | Configuración de conexión compartida, leída desde `../.env` |
 | `api.py` | Paso 3: FastAPI de solo lectura (implementación de referencia) |
@@ -89,7 +89,7 @@ códigos de estado: [README principal → Contrato de la API](../README.es.md#co
 | Modelos de Pydantic (`Sale`, `Group`, `Summary`) | Forma de las respuestas JSON |
 | `SaleFilters` | Arma una cláusula `WHERE` **parametrizada** (sin inyección SQL) |
 | `SalesRepository` | Concentra todo el SQL |
-| `get_repository` | Dependencia que abre y cierra la conexión; los tests la reemplazan por una falsa |
+| `obtener_repositorio` | Dependencia que abre y cierra la conexión; los tests la reemplazan por una falsa |
 | Manejador de excepciones | Cualquier error de base de datos → `503 {"detail": "Database unavailable"}` |
 
 > Detalle a tener en cuenta: con PyMySQL, un `%` literal en el SQL debe escribirse `%%`

@@ -1,4 +1,4 @@
-import { buildSummaryQuery } from "./lib/metrics.js";
+import { armarConsultaResumen } from "./lib/metrics.js";
 
 export class ApiError extends Error {
   constructor(message, status) {
@@ -7,9 +7,9 @@ export class ApiError extends Error {
   }
 }
 
-/** GET /summary for a date range ({ from, to } as YYYY-MM-DD or null). */
-export async function fetchSummary(range, signal) {
-  const query = buildSummaryQuery(range);
+/** GET /summary para un rango de fechas ({ from, to } como AAAA-MM-DD o null). */
+export async function pedirResumen(range, signal) {
+  const query = armarConsultaResumen(range);
   let response;
   try {
     response = await fetch(`/api/summary${query ? `?${query}` : ""}`, { signal });

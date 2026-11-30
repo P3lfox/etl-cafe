@@ -21,7 +21,7 @@ designed this way, see [../docs/decisions.md](../docs/decisions.md).
 ### The big picture
 
 ```
-main()  →  read the CSV  →  clean(raw)  →  save clean CSV + report
+main()  →  read the CSV  →  limpiar(raw)  →  save clean CSV + report
                               │
                               ├─ 1. normalize text and sentinels
                               ├─ 2. remove duplicates
@@ -33,7 +33,7 @@ main()  →  read the CSV  →  clean(raw)  →  save clean CSV + report
                               └─ 8. final types and order
 ```
 
-**Key design decision:** `clean()` does not read or write files. It receives a DataFrame
+**Key design decision:** `limpiar()` does not read or write files. It receives a DataFrame
 and returns another DataFrame plus the report. That is why it can be tested with small
 hand-built tables, without touching the disk. All file I/O lives in `main()` — the same
 principle that separates business logic from the HTTP handler in Express.
@@ -56,7 +56,7 @@ Read everything raw first, decide afterwards.
 ```python
 SENTINELS = {"", "ERROR", "UNKNOWN"}
 
-def normalize_text(df):
+def normalizar_texto(df):
     df = df.apply(lambda s: s.str.strip())
     return df.mask(df.isna() | df.apply(lambda s: s.str.upper().isin(SENTINELS)))
 ```
@@ -115,7 +115,7 @@ dropped (460).
 First the **menu** is built, derived from the data itself:
 
 ```python
-def build_menu(df):
+def armar_menu(df):
     known = df.dropna(subset=["item", "price_per_unit"])
     item_to_price = known.groupby("item")["price_per_unit"].agg(lambda s: s.mode().iloc[0])
     items_per_price = item_to_price.reset_index().groupby("price_per_unit")["item"]
@@ -207,13 +207,13 @@ dropping the row (decision D3): dropping those rows would lose about 40% of the 
 result. For example, the ambiguous price:
 
 ```python
-def test_ambiguous_price_cannot_rebuild_item_and_row_is_dropped():
+def test_un_precio_ambiguo_no_reconstruye_el_producto_y_descarta_la_fila():
     df, report = run(["TXN_9", "", "1", "3.0", "3.0", "Cash", "Takeaway", "2023-02-01"])
     assert "TXN_9" not in df["transaction_id"].values
     assert report["dropped_unrecoverable"] == 1
 ```
 
-That is the payoff of `clean()` being a pure function: every cleaning rule has a test that proves it.
+That is the payoff of `limpiar()` being a pure function: every cleaning rule has a test that proves it.
 
 ---
 
@@ -222,7 +222,7 @@ That is the payoff of `clean()` being a pure function: every cleaning rule has a
 ### The big picture
 
 ```
-main()  →  read the clean CSV  →  connect()  →  load(df, conn)  →  print row counts
+main()  →  read the clean CSV  →  conectar()  →  cargar(df, conn)  →  print row counts
                                                     │
                                        one single TRANSACTION:
                                                     ├─ 1. create tables (schema.sql)
@@ -234,7 +234,7 @@ main()  →  read the clean CSV  →  connect()  →  load(df, conn)  →  print
 ### Step 1: create the tables
 
 ```python
-def apply_schema(cursor):
+def aplicar_esquema(cursor):
     lines = SCHEMA_FILE.read_text(encoding="utf-8").splitlines()
     script = "\n".join(ln for ln in lines if not ln.strip().startswith("--"))
     for statement in script.split(";"):
@@ -255,7 +255,7 @@ The `sales` table does not store `"Cash"` but Cash's **id**. So the names are lo
 and then the code finds out which id each one got:
 
 ```python
-def upsert_lookup(cursor, table, id_column, names):
+def guardar_referencia(cursor, table, id_column, names):
     cursor.executemany(f"INSERT IGNORE INTO {table} (name) VALUES (%s)", [(n,) for n in sorted(names)])
     cursor.execute(f"SELECT name, {id_column} FROM {table}")
     return dict(cursor.fetchall())
@@ -276,7 +276,7 @@ its menu price is **updated** (each item's most frequent price, as in the cleani
 ### Step 3: the sales
 
 ```python
-def build_sales_rows(df, item_ids, payment_ids, location_ids):
+def armar_filas_ventas(df, item_ids, payment_ids, location_ids):
     return [
         (
             str(r.transaction_id),
@@ -312,10 +312,10 @@ is why the load is **idempotent**: running it ten times always leaves 9,064 rows
 ### Step 4: the transaction
 
 ```python
-def load(df, conn):
+def cargar(df, conn):
     try:
         with conn.cursor() as cursor:
-            apply_schema(cursor)
+            aplicar_esquema(cursor)
             ...
             cursor.executemany(...)
             cursor.execute("SELECT COUNT(*) FROM sales")
@@ -377,7 +377,7 @@ not in Power BI. These models are also what `/docs` and `/openapi.json` show.
 ### Filters: building the `WHERE` without injection
 
 ```python
-def where(self):
+def armar_where(self):
     conditions = {
         "s.transaction_date >= %s": self.date_from,
         "s.transaction_date <= %s": self.date_to,
@@ -406,24 +406,24 @@ class SalesRepository:
     def __init__(self, conn):
         self.conn = conn
 
-    def list_sales(self, filters, limit, offset):
-        where, params = filters.where()
+    def listar_ventas(self, filters, limit, offset):
+        where, params = filters.armar_where()
         sql = f"{SALES_QUERY}{where} ORDER BY ... LIMIT %s OFFSET %s"
-        return self._fetch(sql, (*params, limit, offset))
+        return self._consultar(sql, (*params, limit, offset))
 ```
 
 `SALES_QUERY` is the `SELECT` with the `JOIN`s that translate ids back into names — the
 reverse of the load.
 
-`summary()` runs one query for the totals and then **one per grouping** (item, payment
+`resumen()` runs one query for the totals and then **one per grouping** (item, payment
 method, location and month), all with the same `WHERE`. The month's `%%Y-%%m` is there
 because PyMySQL uses `%` for parameters, so a literal `%` is written twice.
 
 ### Dependencies: FastAPI's "middleware"
 
 ```python
-def get_repository():
-    conn = db.connect(cursorclass=DictCursor)
+def obtener_repositorio():
+    conn = db.conectar(cursorclass=DictCursor)
     try:
         yield SalesRepository(conn)
     finally:
@@ -439,25 +439,25 @@ A function with `yield` works in **two phases**:
 It is similar to an Express middleware with `next()`, but declarative. The route asks for it like this:
 
 ```python
-Repository = Annotated[SalesRepository, Depends(get_repository)]
+Repository = Annotated[SalesRepository, Depends(obtener_repositorio)]
 
-def list_sales(repo: Repository, ...):
+def listar_ventas(repo: Repository, ...):
 ```
 
-`Depends(get_repository)` tells FastAPI to run `get_repository` before calling the route and
+`Depends(obtener_repositorio)` tells FastAPI to run `obtener_repositorio` before calling the route and
 pass in whatever it returns. That is the key to the tests:
-`app.dependency_overrides[get_repository] = lambda: FakeRepository()` **swaps the dependency
+`app.dependency_overrides[obtener_repositorio] = lambda: FakeRepository()` **swaps the dependency
 for a fake one**, and the route never notices.
 
-`sale_filters` is a dependency too: it groups the 5 filters into a `SaleFilters` and checks
+`filtros_venta` is a dependency too: it groups the 5 filters into a `SaleFilters` and checks
 that `date_from <= date_to`, answering `422` otherwise.
 
 ### The routes
 
 ```python
 @app.get("/sales/{transaction_id}")
-def get_sale(transaction_id: str, repo: Repository) -> Sale:
-    sale = repo.get_sale(transaction_id)
+def obtener_venta(transaction_id: str, repo: Repository) -> Sale:
+    sale = repo.obtener_venta(transaction_id)
     if sale is None:
         raise HTTPException(status_code=404, detail=f"Sale {transaction_id} not found")
     return sale
@@ -478,7 +478,7 @@ not hold, FastAPI answers `422` without running the route.
 
 ```python
 @app.exception_handler(pymysql.MySQLError)
-def database_error(request, exc):
+def error_base_datos(request, exc):
     return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
 ```
 
@@ -491,12 +491,12 @@ whoever calls the API.
 `GET /sales?item=Tea&limit=2`:
 
 1. **FastAPI validates** the parameters: `limit=2` is an integer between 1 and 10,000.
-2. **`sale_filters`** builds `SaleFilters(item="Tea")`; there are no dates to check.
-3. **`get_repository`** opens the connection and yields the repository.
-4. **The route** calls `repo.list_sales(filters, 2, 0)`.
+2. **`filtros_venta`** builds `SaleFilters(item="Tea")`; there are no dates to check.
+3. **`obtener_repositorio`** opens the connection and yields the repository.
+4. **The route** calls `repo.listar_ventas(filters, 2, 0)`.
 5. **The repository** runs `SELECT ... WHERE i.name = %s ORDER BY ... LIMIT %s OFFSET %s` with `("Tea", 2, 0)`.
 6. **Pydantic** validates the 2 rows against `Sale` and turns them into JSON.
-7. **`200` is returned**, and `get_repository` resumes from the `yield` and closes the connection.
+7. **`200` is returned**, and `obtener_repositorio` resumes from the `yield` and closes the connection.
 
 Node and Go follow **exactly** the same steps; what FastAPI solves with types and
 dependencies is written by hand there (validation in `app.js` / `handlers.go`, and the
@@ -510,6 +510,6 @@ Parts of the code that work but could be written better:
 
 | Where | What | Improvement |
 |-------|------|-------------|
-| `limpieza.py`, `clean()` | `df.astype(object).where(df.notna(), None)` is hard to read | Convert each column directly from pandas `string` dtypes |
-| `api.py`, `summary()` | Reuses the `JOIN`s by cutting the text of `SALES_QUERY` with `split("FROM")`, which is fragile | Define the `SELECT` and the `FROM ... JOIN` as two separate constants, as in `go/repository.go` |
-| `api.py`, `summary()` | Runs 5 queries per request | Fine for 9,064 rows; with more data, combine the groupings into one query with `UNION ALL` or use pre-aggregated tables |
+| `limpieza.py`, `limpiar()` | `df.astype(object).where(df.notna(), None)` is hard to read | Convert each column directly from pandas `string` dtypes |
+| `api.py`, `resumen()` | Reuses the `JOIN`s by cutting the text of `SALES_QUERY` with `split("FROM")`, which is fragile | Define the `SELECT` and the `FROM ... JOIN` as two separate constants, as in `go/repository.go` |
+| `api.py`, `resumen()` | Runs 5 queries per request | Fine for 9,064 rows; with more data, combine the groupings into one query with `UNION ALL` or use pre-aggregated tables |

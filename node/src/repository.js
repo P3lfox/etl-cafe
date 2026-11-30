@@ -1,8 +1,8 @@
-// All SQL lives here; the routes in app.js only deal with HTTP.
-// Mirrors SalesRepository in ../../python/api.py so all APIs return the same data.
+// Todo el SQL vive acá; las rutas de app.js solo se ocupan de HTTP.
+// Replica SalesRepository de ../../python/api.py para que todas las API devuelvan lo mismo.
 import mysql from "mysql2/promise";
 
-/** Any driver failure (connection refused, timeout, bad credentials...). Mapped to HTTP 503. */
+/** Cualquier falla del conector (conexión rechazada, demora, credenciales...). Responde HTTP 503. */
 export class DatabaseError extends Error {
   constructor(cause) {
     super("Database unavailable", { cause });
@@ -31,8 +31,8 @@ const SUMMARY_GROUPS = {
   by_month: "DATE_FORMAT(s.transaction_date, '%Y-%m')",
 };
 
-/** Build a parameterized WHERE clause (never concatenate user input into SQL). */
-export function whereClause({ dateFrom = null, dateTo = null, item = null, paymentMethod = null, location = null }) {
+/** Arma un WHERE parametrizado (nunca concatena en el SQL lo que envía el usuario). */
+export function armarWhere({ dateFrom = null, dateTo = null, item = null, paymentMethod = null, location = null }) {
   const conditions = [
     ["s.transaction_date >= ?", dateFrom],
     ["s.transaction_date <= ?", dateTo],
@@ -44,7 +44,7 @@ export function whereClause({ dateFrom = null, dateTo = null, item = null, payme
   return [clause, conditions.map(([, value]) => value)];
 }
 
-function round2(value) {
+function redondear2(value) {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
@@ -53,7 +53,7 @@ export class SalesRepository {
     this.pool = pool;
   }
 
-  async #fetch(sql, params = []) {
+  async #consultar(sql, params = []) {
     try {
       const [rows] = await this.pool.query(sql, params);
       return rows;
@@ -62,28 +62,28 @@ export class SalesRepository {
     }
   }
 
-  async listSales(filters, limit, offset) {
-    const [where, params] = whereClause(filters);
+  async listarVentas(filters, limit, offset) {
+    const [where, params] = armarWhere(filters);
     const sql = `${SALES_QUERY}${where} ORDER BY s.transaction_date, s.transaction_id LIMIT ? OFFSET ?`;
-    return this.#fetch(sql, [...params, limit, offset]);
+    return this.#consultar(sql, [...params, limit, offset]);
   }
 
-  async getSale(transactionId) {
-    const rows = await this.#fetch(`${SALES_QUERY} WHERE s.transaction_id = ?`, [transactionId]);
+  async obtenerVenta(transactionId) {
+    const rows = await this.#consultar(`${SALES_QUERY} WHERE s.transaction_id = ?`, [transactionId]);
     return rows[0] ?? null;
   }
 
-  async summary(dateFrom, dateTo) {
-    const [where, params] = whereClause({ dateFrom, dateTo });
-    const [totals] = await this.#fetch(`SELECT ${METRICS} FROM ${FROM_JOINS}${where}`, params);
+  async resumen(dateFrom, dateTo) {
+    const [where, params] = armarWhere({ dateFrom, dateTo });
+    const [totals] = await this.#consultar(`SELECT ${METRICS} FROM ${FROM_JOINS}${where}`, params);
     const result = {
       total_revenue: totals.revenue,
       total_transactions: totals.transactions,
       total_units: totals.units,
-      average_ticket: totals.transactions ? round2(totals.revenue / totals.transactions) : 0,
+      average_ticket: totals.transactions ? redondear2(totals.revenue / totals.transactions) : 0,
     };
     for (const [key, expression] of Object.entries(SUMMARY_GROUPS)) {
-      result[key] = await this.#fetch(
+      result[key] = await this.#consultar(
         `SELECT ${expression} AS name, ${METRICS} FROM ${FROM_JOINS}${where} GROUP BY name ORDER BY name`,
         params,
       );
@@ -92,8 +92,8 @@ export class SalesRepository {
   }
 }
 
-/** Connection pool configured from the same .env as the Python side (see ../../python/db.py). */
-export function createPool() {
+/** Grupo de conexiones configurado con el mismo .env que Python (ver ../../python/db.py). */
+export function crearConexiones() {
   return mysql.createPool({
     host: process.env.DB_HOST ?? "127.0.0.1",
     port: Number(process.env.DB_PORT ?? 3306),
@@ -103,7 +103,7 @@ export function createPool() {
     charset: "utf8mb4",
     connectTimeout: 5000,
     connectionLimit: 5,
-    decimalNumbers: true, // DECIMAL as JS numbers, not strings (matches the Python floats)
-    dateStrings: true, // DATE as "YYYY-MM-DD", no timezone shift
+    decimalNumbers: true, // DECIMAL como número de JS, no como texto (igual que en Python)
+    dateStrings: true, // DATE como "AAAA-MM-DD", sin corrimiento por zona horaria
   });
 }

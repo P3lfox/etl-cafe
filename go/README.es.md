@@ -28,7 +28,7 @@ cambiar el puerto.
 | Archivo | Propósito |
 |---------|-----------|
 | `main.go` | Punto de entrada: lector del `.env`, configuración de la base y servidor HTTP |
-| `handlers.go` | `NewServer(repo)`: rutas, validación de parámetros y respuestas JSON |
+| `handlers.go` | `NuevoServidor(repo)`: rutas, validación de parámetros y respuestas JSON |
 | `repository.go` | Interfaz `Repository`, `SQLRepository` con el SQL y `DatabaseError` |
 | `handlers_test.go` | 8 tests con `net/http/httptest` contra un repositorio falso |
 

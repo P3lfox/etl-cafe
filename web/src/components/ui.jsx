@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { formatAmount, formatCount } from "../lib/metrics.js";
+import { formatearMonto, formatearCantidad } from "../lib/metrics.js";
 
 const PRESETS = [
   { id: "year", label: "Full year", from: null, to: null },
@@ -10,9 +10,9 @@ const PRESETS = [
   { id: "q4", label: "Q4", from: "2023-10-01", to: "2023-12-31" },
 ];
 
-/** One filter row above every chart it scopes: presets plus a custom range. */
-export function DateFilter({ range, presetId, onChange }) {
-  const setCustom = (key, value) => onChange({ ...range, [key]: value || null }, null);
+/** Una fila de filtros sobre los gráficos que afecta: rangos fijos y uno a elección. */
+export function FiltroFechas({ range, presetId, onChange }) {
+  const cambiarFecha = (key, value) => onChange({ ...range, [key]: value || null }, null);
   return (
     <div className="filters" role="group" aria-label="Date range">
       <div className="segmented">
@@ -35,7 +35,7 @@ export function DateFilter({ range, presetId, onChange }) {
             min="2023-01-01"
             max="2023-12-31"
             value={range.from ?? ""}
-            onChange={(e) => setCustom("from", e.target.value)}
+            onChange={(e) => cambiarFecha("from", e.target.value)}
           />
         </label>
         <label>
@@ -45,7 +45,7 @@ export function DateFilter({ range, presetId, onChange }) {
             min="2023-01-01"
             max="2023-12-31"
             value={range.to ?? ""}
-            onChange={(e) => setCustom("to", e.target.value)}
+            onChange={(e) => cambiarFecha("to", e.target.value)}
           />
         </label>
       </div>
@@ -53,13 +53,13 @@ export function DateFilter({ range, presetId, onChange }) {
   );
 }
 
-/** Headline numbers: a stat tile, not a chart, when the story is one number. */
-export function KpiTiles({ summary }) {
+/** Números principales: si el dato es un solo número, va una tarjeta y no un gráfico. */
+export function TarjetasIndicadores({ summary }) {
   const tiles = [
-    ["Total revenue", formatAmount(summary.total_revenue)],
-    ["Transactions", formatCount(summary.total_transactions)],
-    ["Units sold", formatCount(summary.total_units)],
-    ["Average ticket", formatAmount(summary.average_ticket)],
+    ["Total revenue", formatearMonto(summary.total_revenue)],
+    ["Transactions", formatearCantidad(summary.total_transactions)],
+    ["Units sold", formatearCantidad(summary.total_units)],
+    ["Average ticket", formatearMonto(summary.average_ticket)],
   ];
   return (
     <section className="kpis" aria-label="Key figures">
@@ -73,8 +73,8 @@ export function KpiTiles({ summary }) {
   );
 }
 
-/** Card with a Chart / Table switch: every chart has a table twin. */
-export function ChartCard({ title, subtitle, note, chart, table, wide = false }) {
+/** Tarjeta que alterna entre gráfico y tabla: cada gráfico tiene su tabla equivalente. */
+export function TarjetaGrafico({ title, subtitle, note, chart, table, wide = false }) {
   const [view, setView] = useState("chart");
   return (
     <section className="card" style={wide ? { gridColumn: "1 / -1" } : undefined}>
@@ -98,7 +98,7 @@ export function ChartCard({ title, subtitle, note, chart, table, wide = false })
 }
 
 /** columns: [{ key, label, format?, numeric? }] */
-export function DataTable({ columns, rows }) {
+export function TablaDatos({ columns, rows }) {
   return (
     <div className="table-wrap">
       <table>

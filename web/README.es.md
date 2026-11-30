@@ -56,7 +56,7 @@ navegador todo viene del mismo origen, así que no hubo que tocar ninguna API.
 | Archivo | Propósito |
 |---------|-----------|
 | `vite.config.js` | Proxy `/api` → `API_TARGET` (en `dev` y en `preview`) |
-| `src/api.js` | `fetchSummary(range)`: llama a `GET /api/summary` y traduce los errores |
+| `src/api.js` | `pedirResumen(range)`: llama a `GET /api/summary` y traduce los errores |
 | `src/lib/metrics.js` | Lógica pura: crecimiento mes a mes, participación, ranking y formatos |
 | `src/lib/metrics.test.js` | 9 tests con Vitest |
 | `src/components/charts.jsx` | Los gráficos (Recharts): evolución mensual, crecimiento y barras ordenadas |

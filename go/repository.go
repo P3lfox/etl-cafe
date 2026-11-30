@@ -1,7 +1,7 @@
 package main
 
-// All SQL lives here; handlers.go only deals with HTTP.
-// Mirrors SalesRepository in ../python/api.py and ../node/src/repository.js.
+// Todo el SQL vive acá; handlers.go solo se ocupa de HTTP.
+// Replica SalesRepository de ../python/api.py y ../node/src/repository.js.
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// DatabaseError wraps any driver failure (connection refused, timeout...). Mapped to HTTP 503.
+// DatabaseError envuelve cualquier falla del conector (conexión rechazada, demora...). Responde HTTP 503.
 type DatabaseError struct{ Err error }
 
 func (e *DatabaseError) Error() string { return "database unavailable: " + e.Err.Error() }
@@ -46,15 +46,15 @@ type Summary struct {
 	ByMonth           []Group `json:"by_month"`
 }
 
-// Filters: nil means "not provided"; a pointer to "" is a real (empty) filter, like in Python.
+// Filters: nil significa "no enviado"; un puntero a "" es un filtro real (vacío), como en Python.
 type Filters struct {
 	DateFrom, DateTo, Item, PaymentMethod, Location *string
 }
 
 type Repository interface {
-	ListSales(ctx context.Context, filters Filters, limit, offset int) ([]Sale, error)
-	GetSale(ctx context.Context, transactionID string) (*Sale, error)
-	Summary(ctx context.Context, dateFrom, dateTo *string) (*Summary, error)
+	ListarVentas(ctx context.Context, filters Filters, limit, offset int) ([]Sale, error)
+	ObtenerVenta(ctx context.Context, transactionID string) (*Sale, error)
+	Resumen(ctx context.Context, dateFrom, dateTo *string) (*Summary, error)
 }
 
 const salesSelect = `
@@ -70,8 +70,8 @@ const fromJoins = `
 const metrics = `COUNT(*) AS transactions, COALESCE(SUM(s.quantity), 0) AS units,
 	COALESCE(SUM(s.total_spent), 0) AS revenue`
 
-// whereClause builds a parameterized WHERE clause (never concatenates user input).
-func whereClause(f Filters) (string, []any) {
+// armarWhere arma un WHERE parametrizado (nunca concatena lo que envía el usuario).
+func armarWhere(f Filters) (string, []any) {
 	conditions := []struct {
 		sql   string
 		value *string
@@ -98,16 +98,16 @@ func whereClause(f Filters) (string, []any) {
 
 type SQLRepository struct{ db *sql.DB }
 
-func NewSQLRepository(db *sql.DB) *SQLRepository { return &SQLRepository{db: db} }
+func NuevoRepositorioSQL(db *sql.DB) *SQLRepository { return &SQLRepository{db: db} }
 
-func (r *SQLRepository) querySales(ctx context.Context, query string, args ...any) ([]Sale, error) {
+func (r *SQLRepository) consultarVentas(ctx context.Context, query string, args ...any) ([]Sale, error) {
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, &DatabaseError{Err: err}
 	}
 	defer rows.Close()
 
-	sales := make([]Sale, 0) // encode as [] (not null) when empty
+	sales := make([]Sale, 0) // se codifica como [] (no null) si está vacío
 	for rows.Next() {
 		var s Sale
 		if err := rows.Scan(&s.TransactionID, &s.TransactionDate, &s.Item, &s.Quantity,
@@ -122,22 +122,22 @@ func (r *SQLRepository) querySales(ctx context.Context, query string, args ...an
 	return sales, nil
 }
 
-func (r *SQLRepository) ListSales(ctx context.Context, f Filters, limit, offset int) ([]Sale, error) {
-	where, args := whereClause(f)
+func (r *SQLRepository) ListarVentas(ctx context.Context, f Filters, limit, offset int) ([]Sale, error) {
+	where, args := armarWhere(f)
 	query := salesSelect + fromJoins + where +
 		" ORDER BY s.transaction_date, s.transaction_id LIMIT ? OFFSET ?"
-	return r.querySales(ctx, query, append(args, limit, offset)...)
+	return r.consultarVentas(ctx, query, append(args, limit, offset)...)
 }
 
-func (r *SQLRepository) GetSale(ctx context.Context, transactionID string) (*Sale, error) {
-	sales, err := r.querySales(ctx, salesSelect+fromJoins+" WHERE s.transaction_id = ?", transactionID)
+func (r *SQLRepository) ObtenerVenta(ctx context.Context, transactionID string) (*Sale, error) {
+	sales, err := r.consultarVentas(ctx, salesSelect+fromJoins+" WHERE s.transaction_id = ?", transactionID)
 	if err != nil || len(sales) == 0 {
 		return nil, err
 	}
 	return &sales[0], nil
 }
 
-func (r *SQLRepository) groups(ctx context.Context, expression, where string, args []any) ([]Group, error) {
+func (r *SQLRepository) agrupar(ctx context.Context, expression, where string, args []any) ([]Group, error) {
 	query := fmt.Sprintf("SELECT %s AS name, %s %s%s GROUP BY name ORDER BY name", expression, metrics, fromJoins, where)
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -159,8 +159,8 @@ func (r *SQLRepository) groups(ctx context.Context, expression, where string, ar
 	return groups, nil
 }
 
-func (r *SQLRepository) Summary(ctx context.Context, dateFrom, dateTo *string) (*Summary, error) {
-	where, args := whereClause(Filters{DateFrom: dateFrom, DateTo: dateTo})
+func (r *SQLRepository) Resumen(ctx context.Context, dateFrom, dateTo *string) (*Summary, error) {
+	where, args := armarWhere(Filters{DateFrom: dateFrom, DateTo: dateTo})
 
 	var s Summary
 	err := r.db.QueryRowContext(ctx, "SELECT "+metrics+fromJoins+where, args...).
@@ -182,7 +182,7 @@ func (r *SQLRepository) Summary(ctx context.Context, dateFrom, dateTo *string) (
 		{"DATE_FORMAT(s.transaction_date, '%Y-%m')", &s.ByMonth},
 	}
 	for _, t := range targets {
-		g, err := r.groups(ctx, t.expression, where, args)
+		g, err := r.agrupar(ctx, t.expression, where, args)
 		if err != nil {
 			return nil, err
 		}
@@ -191,5 +191,5 @@ func (r *SQLRepository) Summary(ctx context.Context, dateFrom, dateTo *string) (
 	return &s, nil
 }
 
-// Compile-time check that SQLRepository satisfies Repository.
+// Comprueba al compilar que SQLRepository cumple con Repository.
 var _ Repository = (*SQLRepository)(nil)

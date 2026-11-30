@@ -1,5 +1,5 @@
--- Normalized schema for the cafe sales data mart (MariaDB / MySQL).
--- Lookup tables hold each distinct value once; `sales` references them by FK.
+-- Esquema normalizado de las ventas de la cafetería (MariaDB / MySQL).
+-- Las tablas de referencia guardan cada valor una vez; `sales` las referencia por clave foránea.
 
 CREATE TABLE IF NOT EXISTS items (
     item_id     TINYINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

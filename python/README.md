@@ -27,7 +27,7 @@ from any working directory.
 
 | File | Purpose |
 |------|---------|
-| `limpieza.py` | Step 1: cleaning (`clean()` is a pure function, `main()` does file I/O) |
+| `limpieza.py` | Step 1: cleaning (`limpiar()` is a pure function, `main()` does file I/O) |
 | `carga.py` | Step 2: load the clean CSV into MariaDB |
 | `db.py` | Shared connection settings, read from `../.env` |
 | `api.py` | Step 3: read-only FastAPI (reference implementation) |
@@ -89,7 +89,7 @@ codes: [main README → API contract](../README.md#api-contract).
 | Pydantic models (`Sale`, `Group`, `Summary`) | Shape of the JSON responses |
 | `SaleFilters` | Builds a **parameterized** `WHERE` clause (no SQL injection) |
 | `SalesRepository` | All SQL lives here |
-| `get_repository` | Dependency that opens and closes the connection; tests override it with a fake |
+| `obtener_repositorio` | Dependency that opens and closes the connection; tests override it with a fake |
 | Exception handler | Any database error → `503 {"detail": "Database unavailable"}` |
 
 > Gotcha: with PyMySQL, a literal `%` in SQL must be written `%%` when parameters are

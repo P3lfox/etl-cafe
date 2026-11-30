@@ -28,8 +28,8 @@ El `.env` se carga con la opción incorporada de Node `--env-file=../.env` (sin 
 | Archivo | Propósito |
 |---------|-----------|
 | `src/server.js` | Punto de entrada: crea el pool de conexiones y empieza a escuchar |
-| `src/app.js` | `createApp(repository)`: rutas, validación de parámetros y middleware de errores |
-| `src/repository.js` | `SalesRepository` con el SQL, `createPool()` y `DatabaseError` |
+| `src/app.js` | `crearApp(repository)`: rutas, validación de parámetros y middleware de errores |
+| `src/repository.js` | `SalesRepository` con el SQL, `crearConexiones()` y `DatabaseError` |
 | `test/app.test.js` | 13 tests con `node:test` + `fetch` contra un repositorio falso |
 
 ## Diseño

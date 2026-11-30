@@ -1,17 +1,17 @@
-"""Contract test: every API implementation must answer exactly like the Python one.
+"""Prueba de contrato: cada implementación de la API debe responder igual que la de Python.
 
-The Python API (api.py) is the reference. Each other implementation whose URL is
-set is compared against it, request by request. All servers must use the same database:
+La API de Python (api.py) es la referencia. Cada implementación que tenga su URL definida
+se compara con ella, pedido por pedido. Todos los servidores deben usar la misma base:
 
-    (cd python && uv run uvicorn api:app --port 8000)   # reference
-    (cd node && npm start)                               # port 3000
-    (cd go && go run .)                                  # port 8080
+    (cd python && uv run uvicorn api:app --port 8000)   # referencia
+    (cd node && npm start)                               # puerto 3000
+    (cd go && go run .)                                  # puerto 8080
     PY_API_URL=http://127.0.0.1:8000 \
     NODE_API_URL=http://127.0.0.1:3000 \
     GO_API_URL=http://127.0.0.1:8080 \
     uv run --project python pytest python/tests/test_contract.py
 
-Implementations without a URL are skipped, so `uv run pytest` works without servers.
+Las que no tienen URL se omiten, así que `uv run pytest` funciona sin servidores.
 """
 
 import json
@@ -28,7 +28,7 @@ IMPLEMENTATIONS = {
     "go": os.getenv("GO_API_URL"),
 }
 
-# Same status code AND same JSON body.
+# Mismo código de estado Y mismo cuerpo JSON.
 FULL_MATCH = [
     "/sales",
     "/sales?limit=10000",
@@ -43,7 +43,7 @@ FULL_MATCH = [
     "/summary?date_from=2023-06-01&date_to=2023-06-30",
 ]
 
-# Same status code only: FastAPI's validation error body has its own format.
+# Solo el mismo código de estado: FastAPI usa su propio formato para los errores de validación.
 STATUS_ONLY = [
     "/sales?limit=0",
     "/sales?limit=10001",
@@ -54,7 +54,7 @@ STATUS_ONLY = [
 ]
 
 
-def implementation_params() -> list:
+def parametros_implementaciones() -> list:
     return [
         pytest.param(
             url,
@@ -68,7 +68,7 @@ def implementation_params() -> list:
     ]
 
 
-def call(base: str, path: str) -> tuple[int, object]:
+def pedir(base: str, path: str) -> tuple[int, object]:
     try:
         with urllib.request.urlopen(base + path, timeout=30) as response:
             return response.status, json.load(response)
@@ -77,14 +77,14 @@ def call(base: str, path: str) -> tuple[int, object]:
 
 
 @pytest.mark.parametrize("path", FULL_MATCH)
-@pytest.mark.parametrize("impl_url", implementation_params())
-def test_same_status_and_body(impl_url, path):
-    assert call(impl_url, path) == call(PY_API_URL, path)
+@pytest.mark.parametrize("impl_url", parametros_implementaciones())
+def test_mismo_codigo_y_cuerpo(impl_url, path):
+    assert pedir(impl_url, path) == pedir(PY_API_URL, path)
 
 
 @pytest.mark.parametrize("path", STATUS_ONLY)
-@pytest.mark.parametrize("impl_url", implementation_params())
-def test_same_status(impl_url, path):
-    py_status, _ = call(PY_API_URL, path)
-    impl_status, _ = call(impl_url, path)
+@pytest.mark.parametrize("impl_url", parametros_implementaciones())
+def test_mismo_codigo(impl_url, path):
+    py_status, _ = pedir(PY_API_URL, path)
+    impl_status, _ = pedir(impl_url, path)
     assert impl_status == py_status == 422

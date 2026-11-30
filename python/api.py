@@ -1,10 +1,10 @@
-"""Step 3 of the pipeline: read-only REST API over the cafe sales database.
+"""Paso 3 del proceso: API REST de solo lectura sobre la base de ventas.
 
-Run:   uv run uvicorn api:app --reload
-Docs:  http://127.0.0.1:8000/docs
+Ejecutar:       uv run uvicorn api:app --reload
+Documentación:  http://127.0.0.1:8000/docs
 
-Only GET endpoints: data enters through limpieza.py -> carga.py, never
-through the API, so there is nothing to create, update or delete here.
+Solo hay rutas GET: los datos entran por limpieza.py -> carga.py, nunca
+por la API, así que acá no hay nada que crear, modificar ni borrar.
 """
 
 from collections.abc import Iterator
@@ -20,7 +20,7 @@ from pymysql.cursors import DictCursor
 
 import db
 
-MAX_LIMIT = 10_000  # large enough for Power BI to fetch every row in one call
+MAX_LIMIT = 10_000  # alcanza para que Power BI pida todas las filas en una sola llamada
 
 SALES_QUERY = """
     SELECT s.transaction_id, s.transaction_date, i.name AS item, s.quantity,
@@ -31,7 +31,7 @@ SALES_QUERY = """
     JOIN locations l USING (location_id)
 """
 
-# Group-by expressions for /summary. '%%' because pymysql uses '%' for params.
+# Expresiones para agrupar en /summary. Va '%%' porque pymysql usa '%' para los parámetros.
 SUMMARY_GROUPS = {
     "by_item": "i.name",
     "by_payment_method": "p.name",
@@ -40,7 +40,7 @@ SUMMARY_GROUPS = {
 }
 
 
-# ------------------------------------------------------------------ models
+# ------------------------------------------------------------------ modelos
 
 class Sale(BaseModel):
     transaction_id: str
@@ -79,8 +79,8 @@ class SaleFilters:
     payment_method: str | None = None
     location: str | None = None
 
-    def where(self) -> tuple[str, tuple]:
-        """Build a parameterized WHERE clause (never string-format user input)."""
+    def armar_where(self) -> tuple[str, tuple]:
+        """Arma un WHERE parametrizado (nunca inserta en el SQL texto del usuario)."""
         conditions = {
             "s.transaction_date >= %s": self.date_from,
             "s.transaction_date <= %s": self.date_to,
@@ -93,35 +93,35 @@ class SaleFilters:
         return clause, tuple(used.values())
 
 
-# ------------------------------------------------------------- repository
+# ------------------------------------------------------------- repositorio
 
 class SalesRepository:
-    """All SQL lives here; the routes only deal with HTTP."""
+    """Todo el SQL vive acá; las rutas solo se ocupan de HTTP."""
 
     def __init__(self, conn):
         self.conn = conn
 
-    def _fetch(self, sql: str, params: tuple = ()) -> list[dict]:
+    def _consultar(self, sql: str, params: tuple = ()) -> list[dict]:
         with self.conn.cursor() as cursor:
             cursor.execute(sql, params)
             return list(cursor.fetchall())
 
-    def list_sales(self, filters: SaleFilters, limit: int, offset: int) -> list[dict]:
-        where, params = filters.where()
+    def listar_ventas(self, filters: SaleFilters, limit: int, offset: int) -> list[dict]:
+        where, params = filters.armar_where()
         sql = f"{SALES_QUERY}{where} ORDER BY s.transaction_date, s.transaction_id LIMIT %s OFFSET %s"
-        return self._fetch(sql, (*params, limit, offset))
+        return self._consultar(sql, (*params, limit, offset))
 
-    def get_sale(self, transaction_id: str) -> dict | None:
-        rows = self._fetch(f"{SALES_QUERY} WHERE s.transaction_id = %s", (transaction_id,))
+    def obtener_venta(self, transaction_id: str) -> dict | None:
+        rows = self._consultar(f"{SALES_QUERY} WHERE s.transaction_id = %s", (transaction_id,))
         return rows[0] if rows else None
 
-    def summary(self, date_from: date | None, date_to: date | None) -> dict:
-        where, params = SaleFilters(date_from=date_from, date_to=date_to).where()
-        base = SALES_QUERY.split("FROM", 1)[1]  # same joins as SALES_QUERY
+    def resumen(self, date_from: date | None, date_to: date | None) -> dict:
+        where, params = SaleFilters(date_from=date_from, date_to=date_to).armar_where()
+        base = SALES_QUERY.split("FROM", 1)[1]  # las mismas uniones que SALES_QUERY
         metrics = "COUNT(*) AS transactions, COALESCE(SUM(s.quantity), 0) AS units, " \
                   "COALESCE(SUM(s.total_spent), 0) AS revenue"
 
-        totals = self._fetch(f"SELECT {metrics} FROM {base}{where}", params)[0]
+        totals = self._consultar(f"SELECT {metrics} FROM {base}{where}", params)[0]
         result = {
             "total_revenue": totals["revenue"],
             "total_transactions": totals["transactions"],
@@ -130,7 +130,7 @@ class SalesRepository:
             if totals["transactions"] else 0,
         }
         for key, expression in SUMMARY_GROUPS.items():
-            result[key] = self._fetch(
+            result[key] = self._consultar(
                 f"SELECT {expression} AS name, {metrics} FROM {base}{where} "
                 f"GROUP BY name ORDER BY name",
                 params,
@@ -138,34 +138,34 @@ class SalesRepository:
         return result
 
 
-def get_repository() -> Iterator[SalesRepository]:
-    conn = db.connect(cursorclass=DictCursor)
+def obtener_repositorio() -> Iterator[SalesRepository]:
+    conn = db.conectar(cursorclass=DictCursor)
     try:
         yield SalesRepository(conn)
     finally:
         conn.close()
 
 
-Repository = Annotated[SalesRepository, Depends(get_repository)]
+Repository = Annotated[SalesRepository, Depends(obtener_repositorio)]
 
 
-def check_date_range(date_from: date | None, date_to: date | None) -> None:
+def validar_rango_fechas(date_from: date | None, date_to: date | None) -> None:
     if date_from and date_to and date_from > date_to:
         raise HTTPException(status_code=422, detail="date_from must be on or before date_to")
 
 
-def sale_filters(
+def filtros_venta(
     date_from: date | None = None,
     date_to: date | None = None,
     item: str | None = None,
     payment_method: str | None = None,
     location: str | None = None,
 ) -> SaleFilters:
-    check_date_range(date_from, date_to)
+    validar_rango_fechas(date_from, date_to)
     return SaleFilters(date_from, date_to, item, payment_method, location)
 
 
-# ------------------------------------------------------------------- app
+# ------------------------------------------------------------------- aplicación
 
 app = FastAPI(
     title="Cafe Sales API",
@@ -175,38 +175,38 @@ app = FastAPI(
 
 
 @app.exception_handler(pymysql.MySQLError)
-def database_error(request: Request, exc: pymysql.MySQLError) -> JSONResponse:
+def error_base_datos(request: Request, exc: pymysql.MySQLError) -> JSONResponse:
     return JSONResponse(status_code=503, content={"detail": "Database unavailable"})
 
 
 @app.get("/", summary="API index")
-def index() -> dict:
+def indice() -> dict:
     return {"docs": "/docs", "endpoints": ["/sales", "/sales/{transaction_id}", "/summary"]}
 
 
 @app.get("/sales", summary="List sales with optional filters")
-def list_sales(
+def listar_ventas(
     repo: Repository,
-    filters: Annotated[SaleFilters, Depends(sale_filters)],
+    filters: Annotated[SaleFilters, Depends(filtros_venta)],
     limit: Annotated[int, Query(ge=1, le=MAX_LIMIT)] = 100,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> list[Sale]:
-    return repo.list_sales(filters, limit, offset)
+    return repo.listar_ventas(filters, limit, offset)
 
 
 @app.get("/sales/{transaction_id}", summary="Get one sale")
-def get_sale(transaction_id: str, repo: Repository) -> Sale:
-    sale = repo.get_sale(transaction_id)
+def obtener_venta(transaction_id: str, repo: Repository) -> Sale:
+    sale = repo.obtener_venta(transaction_id)
     if sale is None:
         raise HTTPException(status_code=404, detail=f"Sale {transaction_id} not found")
     return sale
 
 
 @app.get("/summary", summary="KPIs and totals grouped by item, payment, location and month")
-def summary(
+def resumen(
     repo: Repository,
     date_from: date | None = None,
     date_to: date | None = None,
 ) -> Summary:
-    check_date_range(date_from, date_to)
-    return repo.summary(date_from, date_to)
+    validar_rango_fechas(date_from, date_to)
+    return repo.resumen(date_from, date_to)

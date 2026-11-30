@@ -469,7 +469,6 @@ No se tradujeron porque son nombres reales: así figuran en los archivos.
 | `total_spent` | total gastado | `transaction_date` | fecha de la venta |
 | `payment_method` | medio de pago | `location` | ubicación |
 | `summary` | resumen | `limit` | límite de filas |
-| `clean` | limpiar | `rebuild_values` | reconstruir valores |
 | `fillna` | completar faltantes | `coerce` | convertir lo inválido en faltante |
 | `strip` | quitar espacios de los extremos | `upper` | pasar a mayúsculas |
 | `commit` | confirmar cambios | `rollback` | deshacer cambios |

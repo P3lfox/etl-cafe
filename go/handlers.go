@@ -1,7 +1,7 @@
 package main
 
-// HTTP layer of the Go API. Same contract as ../python/api.py and ../node:
-// GET /sales, GET /sales/{transaction_id}, GET /summary — read-only, JSON.
+// Capa HTTP de la API de Go. Mismo contrato que ../python/api.py y ../node:
+// GET /sales, GET /sales/{transaction_id}, GET /summary — solo lectura, JSON.
 
 import (
 	"encoding/json"
@@ -20,7 +20,7 @@ type validationError struct{ message string }
 
 func (e *validationError) Error() string { return e.message }
 
-func writeJSON(w http.ResponseWriter, status int, body any) {
+func escribirJSON(w http.ResponseWriter, status int, body any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(body); err != nil {
@@ -28,23 +28,23 @@ func writeJSON(w http.ResponseWriter, status int, body any) {
 	}
 }
 
-func writeError(w http.ResponseWriter, err error) {
+func escribirError(w http.ResponseWriter, err error) {
 	var validation *validationError
 	var database *DatabaseError
 	switch {
 	case errors.As(err, &validation):
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"detail": validation.message})
+		escribirJSON(w, http.StatusUnprocessableEntity, map[string]string{"detail": validation.message})
 	case errors.As(err, &database):
 		log.Printf("database error: %v", err)
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"detail": "Database unavailable"})
+		escribirJSON(w, http.StatusServiceUnavailable, map[string]string{"detail": "Database unavailable"})
 	default:
 		log.Printf("unexpected error: %v", err)
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"detail": "Internal server error"})
+		escribirJSON(w, http.StatusInternalServerError, map[string]string{"detail": "Internal server error"})
 	}
 }
 
-// lastValue returns the last value of a repeated query key (FastAPI does the same).
-func lastValue(q url.Values, name string) *string {
+// ultimoValor devuelve el último valor de un parámetro repetido (igual que FastAPI).
+func ultimoValor(q url.Values, name string) *string {
 	values, ok := q[name]
 	if !ok || len(values) == 0 {
 		return nil
@@ -52,8 +52,8 @@ func lastValue(q url.Values, name string) *string {
 	return &values[len(values)-1]
 }
 
-func parseInt(q url.Values, name string, defaultValue, min, max int) (int, error) {
-	raw := lastValue(q, name)
+func leerEntero(q url.Values, name string, defaultValue, min, max int) (int, error) {
+	raw := ultimoValor(q, name)
 	if raw == nil {
 		return defaultValue, nil
 	}
@@ -67,100 +67,100 @@ func parseInt(q url.Values, name string, defaultValue, min, max int) (int, error
 	return value, nil
 }
 
-func parseDate(q url.Values, name string) (*string, error) {
-	raw := lastValue(q, name)
+func leerFecha(q url.Values, name string) (*string, error) {
+	raw := ultimoValor(q, name)
 	if raw == nil {
 		return nil, nil
 	}
-	// time.Parse rejects impossible dates such as 2023-02-30.
+	// time.Parse rechaza fechas imposibles como 2023-02-30.
 	if _, err := time.Parse(time.DateOnly, *raw); err != nil {
 		return nil, &validationError{name + " must be a valid date (YYYY-MM-DD)"}
 	}
 	return raw, nil
 }
 
-func parseDateRange(q url.Values) (dateFrom, dateTo *string, err error) {
-	if dateFrom, err = parseDate(q, "date_from"); err != nil {
+func leerRangoFechas(q url.Values) (dateFrom, dateTo *string, err error) {
+	if dateFrom, err = leerFecha(q, "date_from"); err != nil {
 		return nil, nil, err
 	}
-	if dateTo, err = parseDate(q, "date_to"); err != nil {
+	if dateTo, err = leerFecha(q, "date_to"); err != nil {
 		return nil, nil, err
 	}
-	// ISO dates compare correctly as strings.
+	// Las fechas ISO se comparan correctamente como texto.
 	if dateFrom != nil && dateTo != nil && *dateFrom > *dateTo {
 		return nil, nil, &validationError{"date_from must be on or before date_to"}
 	}
 	return dateFrom, dateTo, nil
 }
 
-// NewServer wires the routes to a repository (a fake one in tests).
-func NewServer(repo Repository) http.Handler {
+// NuevoServidor conecta las rutas con un repositorio (uno falso en las pruebas).
+func NuevoServidor(repo Repository) http.Handler {
 	mux := http.NewServeMux()
 
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, map[string][]string{
+		escribirJSON(w, http.StatusOK, map[string][]string{
 			"endpoints": {"/sales", "/sales/{transaction_id}", "/summary"},
 		})
 	})
 
 	mux.HandleFunc("GET /sales", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
-		dateFrom, dateTo, err := parseDateRange(q)
+		dateFrom, dateTo, err := leerRangoFechas(q)
 		if err != nil {
-			writeError(w, err)
+			escribirError(w, err)
 			return
 		}
-		limit, err := parseInt(q, "limit", 100, 1, maxLimit)
+		limit, err := leerEntero(q, "limit", 100, 1, maxLimit)
 		if err != nil {
-			writeError(w, err)
+			escribirError(w, err)
 			return
 		}
-		offset, err := parseInt(q, "offset", 0, 0, int(^uint32(0)>>1))
+		offset, err := leerEntero(q, "offset", 0, 0, int(^uint32(0)>>1))
 		if err != nil {
-			writeError(w, err)
+			escribirError(w, err)
 			return
 		}
 		filters := Filters{
 			DateFrom:      dateFrom,
 			DateTo:        dateTo,
-			Item:          lastValue(q, "item"),
-			PaymentMethod: lastValue(q, "payment_method"),
-			Location:      lastValue(q, "location"),
+			Item:          ultimoValor(q, "item"),
+			PaymentMethod: ultimoValor(q, "payment_method"),
+			Location:      ultimoValor(q, "location"),
 		}
-		sales, err := repo.ListSales(r.Context(), filters, limit, offset)
+		sales, err := repo.ListarVentas(r.Context(), filters, limit, offset)
 		if err != nil {
-			writeError(w, err)
+			escribirError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, sales)
+		escribirJSON(w, http.StatusOK, sales)
 	})
 
 	mux.HandleFunc("GET /sales/{transaction_id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("transaction_id")
-		sale, err := repo.GetSale(r.Context(), id)
+		sale, err := repo.ObtenerVenta(r.Context(), id)
 		if err != nil {
-			writeError(w, err)
+			escribirError(w, err)
 			return
 		}
 		if sale == nil {
-			writeJSON(w, http.StatusNotFound, map[string]string{"detail": "Sale " + id + " not found"})
+			escribirJSON(w, http.StatusNotFound, map[string]string{"detail": "Sale " + id + " not found"})
 			return
 		}
-		writeJSON(w, http.StatusOK, sale)
+		escribirJSON(w, http.StatusOK, sale)
 	})
 
 	mux.HandleFunc("GET /summary", func(w http.ResponseWriter, r *http.Request) {
-		dateFrom, dateTo, err := parseDateRange(r.URL.Query())
+		dateFrom, dateTo, err := leerRangoFechas(r.URL.Query())
 		if err != nil {
-			writeError(w, err)
+			escribirError(w, err)
 			return
 		}
-		summary, err := repo.Summary(r.Context(), dateFrom, dateTo)
+		summary, err := repo.Resumen(r.Context(), dateFrom, dateTo)
 		if err != nil {
-			writeError(w, err)
+			escribirError(w, err)
 			return
 		}
-		writeJSON(w, http.StatusOK, summary)
+		escribirJSON(w, http.StatusOK, summary)
 	})
 
 	return mux

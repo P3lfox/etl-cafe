@@ -1,7 +1,7 @@
 import pandas as pd
 
 import carga
-from carga import apply_schema, build_menu, build_sales_rows
+from carga import aplicar_esquema, armar_menu, armar_filas_ventas
 
 
 class RecordingCursor:
@@ -12,12 +12,12 @@ class RecordingCursor:
         self.statements.append(sql)
 
 
-def test_schema_comments_with_semicolons_are_not_executed(tmp_path, monkeypatch):
+def test_comentarios_del_esquema_con_punto_y_coma_no_se_ejecutan(tmp_path, monkeypatch):
     schema = tmp_path / "schema.sql"
     schema.write_text("-- one; two\nCREATE TABLE a (x INT);\n-- tail\nCREATE TABLE b (y INT);\n")
     monkeypatch.setattr(carga, "SCHEMA_FILE", schema)
     cursor = RecordingCursor()
-    apply_schema(cursor)
+    aplicar_esquema(cursor)
     assert cursor.statements == ["CREATE TABLE a (x INT)", "CREATE TABLE b (y INT)"]
 
 CLEAN = pd.DataFrame({
@@ -32,12 +32,12 @@ CLEAN = pd.DataFrame({
 })
 
 
-def test_menu_has_one_price_per_item():
-    assert build_menu(CLEAN) == {"Coffee": 2.0, "Tea": 1.5}
+def test_el_menu_tiene_un_precio_por_producto():
+    assert armar_menu(CLEAN) == {"Coffee": 2.0, "Tea": 1.5}
 
 
-def test_sales_rows_use_foreign_keys_in_insert_order():
-    rows = build_sales_rows(
+def test_las_filas_usan_claves_foraneas_en_orden():
+    rows = armar_filas_ventas(
         CLEAN,
         item_ids={"Coffee": 1, "Tea": 2},
         payment_ids={"Cash": 10, "Unknown": 11},

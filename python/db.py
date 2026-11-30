@@ -1,7 +1,7 @@
-"""Shared MariaDB / MySQL connection settings for carga.py and api.py.
+"""Configuración de la conexión a MariaDB / MySQL, común a carga.py y api.py.
 
-Settings come from environment variables, or from the .env file at the repo
-root (shared with the Node and Go APIs): DB_HOST, DB_PORT, DB_USER,
+Los valores salen de las variables de entorno o del archivo .env en la raíz del
+repositorio (compartido con las API de Node y Go): DB_HOST, DB_PORT, DB_USER,
 DB_PASSWORD, DB_NAME.
 """
 
@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
-def connect(**options) -> pymysql.connections.Connection:
+def conectar(**options) -> pymysql.connections.Connection:
     load_dotenv(ENV_FILE)
     return pymysql.connect(
         host=os.getenv("DB_HOST", "127.0.0.1"),

@@ -28,8 +28,8 @@ Set `PORT` to change the port.
 | File | Purpose |
 |------|---------|
 | `src/server.js` | Entry point: creates the pool and starts listening |
-| `src/app.js` | `createApp(repository)`: routes, query validation, error middleware |
-| `src/repository.js` | `SalesRepository` with the SQL, `createPool()`, `DatabaseError` |
+| `src/app.js` | `crearApp(repository)`: routes, query validation, error middleware |
+| `src/repository.js` | `SalesRepository` with the SQL, `crearConexiones()`, `DatabaseError` |
 | `test/app.test.js` | 13 tests with `node:test` + `fetch` against a fake repository |
 
 ## Design

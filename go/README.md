@@ -27,7 +27,7 @@ variables win, as with python-dotenv). Set `PORT` to change the port.
 | File | Purpose |
 |------|---------|
 | `main.go` | Entry point: `.env` loader, database config, HTTP server |
-| `handlers.go` | `NewServer(repo)`: routes, query validation, JSON responses |
+| `handlers.go` | `NuevoServidor(repo)`: routes, query validation, JSON responses |
 | `repository.go` | `Repository` interface, `SQLRepository` with the SQL, `DatabaseError` |
 | `handlers_test.go` | 8 tests with `net/http/httptest` against a fake repository |
 
